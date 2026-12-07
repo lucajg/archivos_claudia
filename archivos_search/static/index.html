@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>archivos_claudia — Inspector Paleográfico y Genealógico</title>
+  <style>
+    :root {
+      --bg: #0f1218;
+      --panel: #161b24;
+      --panel-2: #1d2431;
+      --border: #2b3547;
+      --text: #e6ecf5;
+      --muted: #93a1b8;
+      --accent: #4c9aff;
+      --accent-hover: #70b0ff;
+      --tier1: #22c55e;
+      --tier2: #f59e0b;
+      --tier3: #a855f7;
+      --danger: #ef4444;
+      --mark-bg: rgba(245, 158, 11, 0.28);
+      --mark-text: #fde68a;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 13px;
+    }
+    header {
+      height: 54px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; white-space: nowrap; }
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+      background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+    }
+    .badge.ok { color: #86efac; border-color: #166534; background: rgba(34,197,94,0.12); }
+    .badge.warn { color: #fcd34d; border-color: #854d0e; background: rgba(245,158,11,0.12); }
+    .badge.t1 { color: #86efac; border-color: #166534; background: rgba(34,197,94,0.18); }
+    .badge.t2 { color: #fcd34d; border-color: #854d0e; background: rgba(245,158,11,0.18); }
+    .badge.t3 { color: #d8b4fe; border-color: #6b21a8; background: rgba(168,85,247,0.18); }
+    .badge.err { color: #fca5a5; border-color: #991b1b; background: rgba(239,68,68,0.15); }
+
+    .progress-wrap { flex: 1; max-width: 460px; display: flex; flex-direction: column; gap: 4px; }
+    .progress-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+    .progress-bar { height: 7px; border-radius: 4px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--border); }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, #3b82f6, #22c55e); width: 0%; transition: width 0.3s ease; }
+
+    .controls { display: flex; align-items: center; gap: 6px; }
+    button, select, input, textarea {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; font-size: 12px; font-family: inherit;
+    }
+    button { cursor: pointer; font-weight: 600; transition: background 0.15s, border-color 0.15s; }
+    button:hover:not(:disabled) { background: #263042; border-color: #41516d; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: #2563eb; border-color: #3b82f6; color: #fff; }
+    button.primary:hover:not(:disabled) { background: #1d4ed8; }
+    button.danger { background: #7f1d1d; border-color: #b91c1c; color: #fecaca; }
+    button.active { background: #1e3a8a; border-color: #60a5fa; color: #dbeafe; }
+
+    main {
+      height: calc(100vh - 54px); display: grid;
+      grid-template-columns: 355px 1fr 370px; overflow: hidden;
+    }
+    .pane { display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--border); }
+    .pane:last-child { border-right: none; }
+
+    /* Left sidebar */
+    .search-box { padding: 10px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 7px; }
+    .search-row { display: flex; gap: 6px; }
+    .search-row input { flex: 1; min-width: 0; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--border); }
+    .tab-btn { padding: 4px 8px; font-size: 11px; border-radius: 5px; }
+    .hit-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 7px; }
+    .hit-card {
+      padding: 9px 10px; border-radius: 7px; background: var(--panel); border: 1px solid var(--border);
+      cursor: pointer; transition: border-color 0.15s, background 0.15s;
+    }
+    .hit-card:hover { background: var(--panel-2); border-color: #465875; }
+    .hit-card.selected { border-color: var(--accent); background: #1a273d; }
+    .hit-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+    .hit-title { font-weight: 700; font-size: 12px; color: var(--text); word-break: break-all; }
+    .hit-spans { font-size: 11px; color: #bfdbfe; margin: 3px 0; }
+    .hit-snippet { font-size: 11px; color: var(--muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+    /* Center image viewer */
+    .viewer-toolbar {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+      padding: 7px 10px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .viewer-stage {
+      flex: 1; position: relative; overflow: hidden; background: #090b0f;
+      cursor: grab; user-select: none;
+    }
+    .viewer-stage.dragging { cursor: grabbing; }
+    .viewer-img {
+      position: absolute; top: 0; left: 0; transform-origin: 0 0;
+      max-width: none; image-rendering: auto; pointer-events: none;
+    }
+    .viewer-empty {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: var(--muted); font-size: 14px; text-align: center; padding: 24px;
+    }
+    .viewer-hud {
+      position: absolute; bottom: 10px; left: 10px; padding: 4px 9px; border-radius: 6px;
+      background: rgba(15,18,24,0.82); border: 1px solid var(--border); color: var(--muted); font-size: 11px;
+    }
+
+    /* Right transcription & review pane */
+    .detail-scroll { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; }
+    .card h3 { margin: 0 0 8px 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .review-btns { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    .review-btns button.match.active { background: #15803d; border-color: #22c55e; color: #fff; }
+    .review-btns button.maybe.active { background: #b45309; border-color: #f59e0b; color: #fff; }
+    .review-btns button.dismissed.active { background: #991b1b; border-color: #ef4444; color: #fff; }
+    .meta-grid { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12px; }
+    .meta-k { color: var(--muted); }
+    .pre-box {
+      white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; line-height: 1.45; background: #10141c; padding: 9px; border-radius: 6px;
+      border: 1px solid var(--border); max-height: 360px; overflow-y: auto;
+    }
+    mark { background: var(--mark-bg); color: var(--mark-text); padding: 0 2px; border-radius: 3px; }
+    .alert-banner {
+      padding: 6px 10px; background: rgba(34,197,94,0.14); border-bottom: 1px solid #166534;
+      color: #bbf7d0; font-size: 12px; display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span>archivos_claudia</span>
+      <span id="profileBadge" class="badge">5090</span>
+      <span id="gpuBadge" class="badge">GPU: ...</span>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-meta">
+        <span id="progressText">Cargando estado...</span>
+        <span id="etaText"></span>
+      </div>
+      <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+    </div>
+    <div class="controls">
+      <button id="btnStartScan" class="primary">Start Scan</button>
+      <button id="btnPauseScan" class="danger" disabled>Pause</button>
+      <button id="btnVerifyTop">Verify Top Hits</button>
+      <button id="btnRefresh">Refresh</button>
+    </div>
+  </header>
+
+  <div id="alertBanner" class="alert-banner"></div>
+
+  <main>
+    <!-- LEFT: Search & Candidate List -->
+    <section class="pane">
+      <div class="search-box">
+        <div class="search-row">
+          <input id="inputPersonA" type="text" placeholder="Persona A" value="Rosina Alba Ortori Diaz" />
+        </div>
+        <div class="search-row">
+          <input id="inputPersonB" type="text" placeholder="Persona B" value="Mario Plaza Ponte Delgado" />
+        </div>
+        <div class="search-row">
+          <select id="selectSensitivity" style="flex:1;">
+            <option value="strict">Strict (Tier 1)</option>
+            <option value="balanced">Balanced (Tier 1–2)</option>
+            <option value="remotely_similar" selected>Remotely Similar (Tier 1–3)</option>
+          </select>
+          <button id="btnSearch" class="primary">Search</button>
+        </div>
+        <div id="searchMeta" style="font-size:11px; color:var(--muted);">Listo.</div>
+      </div>
+
+      <div class="tabs" id="filterTabs">
+        <button class="tab-btn active" data-tab="all">All</button>
+        <button class="tab-btn" data-tab="couple">Couple Hits</button>
+        <button class="tab-btn" data-tab="cross_page">Cross-Page</button>
+        <button class="tab-btn" data-tab="single_anchor">Single-Anchor</button>
+        <button class="tab-btn" data-tab="reviewed">Reviewed</button>
+        <button class="tab-btn" data-tab="corrupt_skipped">Corrupt/Skipped</button>
+      </div>
+
+      <div id="hitList" class="hit-list"></div>
+    </section>
+
+    <!-- CENTER: In-Memory Image Viewer -->
+    <section class="pane">
+      <div class="viewer-toolbar">
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button id="btnPrev" title="Folio anterior (←)">← Prev</button>
+          <button id="btnNext" title="Folio siguiente (→)">Next →</button>
+          <button id="btnCrossPartner" style="display:none;" class="primary">View Page N+1</button>
+        </div>
+        <div style="display:flex; gap:5px; align-items:center;">
+          <button id="btnZoomOut" title="Zoom out (-)">−</button>
+          <button id="btnZoomFit" title="Fit (0)">Fit</button>
+          <button id="btnZoomIn" title="Zoom in (+)">+</button>
+          <button id="btnEnhance" title="Toggle CLAHE contrast (E)">CLAHE</button>
+          <button id="btnRotate" title="Rotate 90° CW (R)">Rotate 90°</button>
+          <button id="btnVerifyPage" title="Run Stage-3 cropped verification on this page">Verify Page</button>
+        </div>
+      </div>
+      <div id="viewerStage" class="viewer-stage">
+        <div id="viewerEmpty" class="viewer-empty">Selecciona un resultado a la izquierda para inspeccionar el folio original en alta resolución.</div>
+        <img id="viewerImg" class="viewer-img" alt="Archival scan" style="display:none;" />
+        <div id="viewerHud" class="viewer-hud" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- RIGHT: Transcription, Verification & Review -->
+    <section class="pane">
+      <div id="detailScroll" class="detail-scroll">
+        <div class="card">
+          <h3>Revisión Persistente</h3>
+          <div class="review-btns">
+            <button class="match" data-verdict="match">Match</button>
+            <button class="maybe" data-verdict="maybe">Maybe</button>
+            <button class="dismissed" data-verdict="dismissed">Dismiss</button>
+            <button id="btnClearReview">Clear</button>
+          </div>
+          <textarea id="reviewNote" rows="2" style="width:100%; resize:vertical;" placeholder="Notas genealógicas sobre este folio..."></textarea>
+          <div style="display:flex; justify-content:flex-end; margin-top:6px;">
+            <button id="btnSaveNote">Save Note</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Metadatos del Folio</h3>
+          <div id="metaGrid" class="meta-grid"><span class="meta-k">Estado</span><span>Ninguna página seleccionada</span></div>
+        </div>
+
+        <div id="verifyCard" class="card" style="display:none;">
+          <h3>Stage-3 Verificación Paleográfica</h3>
+          <div id="verifyNotes" class="pre-box"></div>
+        </div>
+
+        <div id="marginCard" class="card" style="display:none;">
+          <h3>Margen Izquierdo / Nota Vertical</h3>
+          <div id="marginContent" class="pre-box"></div>
+        </div>
+
+        <div class="card">
+          <h3>Registros y Transcripción</h3>
+          <div id="transcriptionBox" class="pre-box">Selecciona un folio para ver su transcripción.</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      tab: "all",
+      hits: [],
+      selectedPageId: null,
+      selectedHit: null,
+      pageDetail: null,
+      enhance: 0,
+      rotate: 0,
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      dragging: false,
+      dragStartX: 0,
+      dragStartY: 0,
+      imgNaturalW: 0,
+      imgNaturalH: 0,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function escapeHtml(str) {
+      return (str || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function highlightText(text) {
+      const safe = escapeHtml(text || "");
+      const q = ($("inputPersonA").value + " " + $("inputPersonB").value)
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase().split(/[^a-z]+/).filter((t) => t.length >= 4);
+      const unique = [...new Set(q)];
+      if (!unique.length) return safe;
+      const re = new RegExp("(" + unique.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+      return safe.replace(re, "<mark>$1</mark>");
+    }
+
+    async function fetchJson(url, opts) {
+      const res = await fetch(url, opts);
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    }
+
+    async function refreshStatus() {
+      try {
+        const data = await fetchJson("/api/status");
+        const c = data.summary.counts;
+        const w = data.worker;
+        $("profileBadge").textContent = `${data.profile.name} (${data.profile.backend})`;
+        $("gpuBadge").textContent = data.gpu.cuda_available
+          ? `${data.gpu.device_name} (${data.gpu.vram_gb} GB)`
+          : "CPU";
+
+        const pct = c.total > 0 ? Math.round(((c.done + c.corrupt + c.skipped_spine) / c.total) * 100) : 0;
+        $("progressFill").style.width = `${pct}%`;
+        $("progressText").textContent = `Indexados: ${c.done}/${c.total} (${pct}%) · Pendientes: ${c.pending} · Corrupt/Spine: ${c.corrupt + c.skipped_spine} · Verificados: ${data.summary.verified_count}`;
+
+        if (w.running) {
+          $("etaText").textContent = `Escaneando ${w.pages_per_min} pg/min · ETA ${Math.round(w.eta_seconds)}s`;
+        } else if (w.verifying) {
+          $("etaText").textContent = w.verify_progress || "Verificando...";
+        } else if (w.last_error) {
+          $("etaText").textContent = `Error: ${w.last_error}`;
+        } else {
+          $("etaText").textContent = "Inactivo";
+        }
+
+        $("btnStartScan").disabled = w.running || w.verifying;
+        $("btnPauseScan").disabled = !w.running;
+        $("btnVerifyTop").disabled = w.running || w.verifying;
+
+        if (w.recent_alerts && w.recent_alerts.length > 0) {
+          const latest = w.recent_alerts[w.recent_alerts.length - 1];
+          const banner = $("alertBanner");
+          banner.style.display = "block";
+          banner.textContent = `Alerta en vivo [Tier ${latest.tier}]: ${latest.book_id} ${latest.rel_path} — score ${latest.joint_score} (A: "${latest.matched_span_a}", B: "${latest.matched_span_b}")`;
+        }
+      } catch (err) {
+        console.error("Status error:", err);
+      }
+    }
+
+    async function runSearch() {
+      const pa = encodeURIComponent($("inputPersonA").value.trim());
+      const pb = encodeURIComponent($("inputPersonB").value.trim());
+      const sens = encodeURIComponent($("selectSensitivity").value);
+      const tab = encodeURIComponent(state.tab);
+      const data = await fetchJson(`/api/search?person_a=${pa}&person_b=${pb}&sensitivity=${sens}&tab=${tab}`);
+      state.hits = data.hits || [];
+      $("searchMeta").textContent = `${state.hits.length} resultado(s) en ${data.elapsed_ms} ms (${data.total_done} páginas evaluadas)`;
+      renderHitList();
+    }
+
+    function renderHitList() {
+      const container = $("hitList");
+      if (!state.hits.length) {
+        container.innerHTML = `<div style="color:var(--muted); padding:16px; text-align:center;">Sin resultados para este filtro.</div>`;
+        return;
+      }
+      container.innerHTML = state.hits.map((h, i) => {
+        const tierCls = h.tier === 1 ? "t1" : (h.tier === 2 ? "t2" : (h.tier === 3 ? "t3" : "err"));
+        const tierTxt = h.tier > 0 ? `T${h.tier} · ${(h.joint_score * 100).toFixed(0)}%` : h.tier_label;
+        const fname = (h.rel_path || "").split("/").pop();
+        const badges = [];
+        if (h.is_cross_page) badges.push(`<span class="badge warn">Cross-Page</span>`);
+        if (h.is_married_surname_bridge) badges.push(`<span class="badge ok">de Apellido</span>`);
+        if (h.review_verdict) badges.push(`<span class="badge ok">${escapeHtml(h.review_verdict)}</span>`);
+        if (h.verified) badges.push(`<span class="badge ok">Verified</span>`);
+        const sel = (state.selectedPageId === h.page_id) ? " selected" : "";
+        return `
+          <div class="hit-card${sel}" data-idx="${i}">
+            <div class="hit-top">
+              <span class="badge ${tierCls}">${escapeHtml(tierTxt)}</span>
+              <span style="font-size:11px; color:var(--muted);">${escapeHtml(h.book_id)} · f.${escapeHtml(h.folio_str || String(h.page_num || "?"))}</span>
+            </div>
+            <div class="hit-title">${escapeHtml(fname)}</div>
+            <div class="hit-spans">A: <b>${escapeHtml(h.matched_span_a || "—")}</b> · B: <b>${escapeHtml(h.matched_span_b || "—")}</b></div>
+            <div style="display:flex; gap:4px; flex-wrap:wrap; margin-bottom:4px;">${badges.join("")}</div>
+            <div class="hit-snippet">${highlightText(h.snippet || "")}</div>
+          </div>
+        `;
+      }).join("");
+
+      container.querySelectorAll(".hit-card").forEach((el) => {
+        el.addEventListener("click", () => {
+          const hit = state.hits[Number(el.dataset.idx)];
+          state.selectedHit = hit;
+          loadPage(hit.page_id);
+        });
+      });
+    }
+
+    async function loadPage(pageId) {
+      if (!pageId) return;
+      state.selectedPageId = pageId;
+      const detail = await fetchJson(`/api/pages/${pageId}`);
+      state.pageDetail = detail;
+      renderHitList();
+      renderDetail(detail);
+      loadViewerImage();
+    }
+
+    function renderDetail(p) {
+      $("btnPrev").disabled = !p.prev_page_id;
+      $("btnNext").disabled = !p.next_page_id;
+      const xpBtn = $("btnCrossPartner");
+      if (state.selectedHit && state.selectedHit.is_cross_page && state.selectedHit.second_page_id) {
+        xpBtn.style.display = "inline-block";
+        xpBtn.textContent = state.selectedPageId === state.selectedHit.page_id ? "View Page N+1" : "View Page N";
+      } else {
+        xpBtn.style.display = "none";
+      }
+
+      document.querySelectorAll(".review-btns button[data-verdict]").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.verdict === p.review_verdict);
+      });
+      $("reviewNote").value = p.review_note || "";
+
+      $("metaGrid").innerHTML = `
+        <span class="meta-k">Libro</span><span>${escapeHtml(p.book_id)} (seq #${p.seq_index})</span>
+        <span class="meta-k">Archivo</span><span style="word-break:break-all;">${escapeHtml(p.rel_path)}</span>
+        <span class="meta-k">Tipo / Folio</span><span>${escapeHtml(p.page_type || "-")} · folio ${escapeHtml(p.folio_str || "-")}</span>
+        <span class="meta-k">Fechas</span><span>${escapeHtml(p.dates_str || "-")}</span>
+        <span class="meta-k">Estado</span><span>${escapeHtml(p.status)} · ${p.width || "?"}×${p.height || "?"} px · ${p.processing_ms || 0} ms</span>
+        <span class="meta-k">Modelo</span><span>${escapeHtml(p.model_name || "-")}</span>
+      `;
+
+      if (p.paleographic_notes || p.highres_transcription) {
+        $("verifyCard").style.display = "block";
+        $("verifyNotes").innerHTML = highlightText(p.paleographic_notes || p.highres_transcription);
+      } else {
+        $("verifyCard").style.display = "none";
+      }
+
+      const marginParts = [];
+      if (p.margin_text) marginParts.push("MARGEN:\n" + p.margin_text);
+      if (p.vertical_margin_text) marginParts.push("NOTA VERTICAL (90°):\n" + p.vertical_margin_text);
+      if (marginParts.length) {
+        $("marginCard").style.display = "block";
+        $("marginContent").innerHTML = highlightText(marginParts.join("\n\n"));
+      } else {
+        $("marginCard").style.display = "none";
+      }
+
+      const bodyParts = [];
+      if (p.entries && p.entries.length) {
+        bodyParts.push("REGISTROS EXTRAÍDOS:\n" + p.entries.map((e) => `• [${e.entry_type}] ${e.raw_span}`).join("\n"));
+      }
+      if (p.raw_vlm_output) {
+        bodyParts.push("SALIDA COMPLETA:\n" + p.raw_vlm_output);
+      } else if (p.error_msg) {
+        bodyParts.push("DETALLE:\n" + p.error_msg);
+      }
+      $("transcriptionBox").innerHTML = highlightText(bodyParts.join("\n\n") || "(Sin transcripción todavía)");
+    }
+
+    function applyTransform() {
+      const img = $("viewerImg");
+      img.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+      const hud = $("viewerHud");
+      if (state.pageDetail) {
+        hud.style.display = "block";
+        hud.textContent = `${state.pageDetail.book_id} · ${(state.pageDetail.rel_path || "").split("/").pop()} · ${Math.round(state.zoom * 100)}% · rot ${state.rotate}° · CLAHE ${state.enhance ? "ON" : "OFF"}`;
+      }
+    }
+
+    function fitImage() {
+      const stage = $("viewerStage");
+      if (!state.imgNaturalW || !state.imgNaturalH) return;
+      const scaleX = stage.clientWidth / state.imgNaturalW;
+      const scaleY = stage.clientHeight / state.imgNaturalH;
+      state.zoom = Math.min(scaleX, scaleY) * 0.96;
+      state.panX = (stage.clientWidth - state.imgNaturalW * state.zoom) / 2;
+      state.panY = (stage.clientHeight - state.imgNaturalH * state.zoom) / 2;
+      applyTransform();
+    }
+
+    function loadViewerImage() {
+      if (!state.selectedPageId) return;
+      const img = $("viewerImg");
+      $("viewerEmpty").style.display = "none";
+      img.style.display = "block";
+      $("btnEnhance").classList.toggle("active", Boolean(state.enhance));
+      img.onload = () => {
+        state.imgNaturalW = img.naturalWidth;
+        state.imgNaturalH = img.naturalHeight;
+        fitImage();
+      };
+      img.src = `/api/pages/${state.selectedPageId}/image?enhance=${state.enhance}&rotate=${state.rotate}&max_dim=2800`;
+    }
+
+    // Pan & wheel zoom handlers
+    const stage = $("viewerStage");
+    stage.addEventListener("wheel", (e) => {
+      if (!state.selectedPageId) return;
+      e.preventDefault();
+      const rect = stage.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+      const nextZoom = Math.min(8, Math.max(0.08, state.zoom * factor));
+      state.panX = mx - (mx - state.panX) * (nextZoom / state.zoom);
+      state.panY = my - (my - state.panY) * (nextZoom / state.zoom);
+      state.zoom = nextZoom;
+      applyTransform();
+    }, { passive: false });
+
+    stage.addEventListener("mousedown", (e) => {
+      if (!state.selectedPageId) return;
+      state.dragging = true;
+      state.dragStartX = e.clientX - state.panX;
+      state.dragStartY = e.clientY - state.panY;
+      stage.classList.add("dragging");
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!state.dragging) return;
+      state.panX = e.clientX - state.dragStartX;
+      state.panY = e.clientY - state.dragStartY;
+      applyTransform();
+    });
+    window.addEventListener("mouseup", () => {
+      state.dragging = false;
+      stage.classList.remove("dragging");
+    });
+
+    // Toolbar & review bindings
+    $("btnZoomIn").onclick = () => { state.zoom = Math.min(8, state.zoom * 1.25); applyTransform(); };
+    $("btnZoomOut").onclick = () => { state.zoom = Math.max(0.08, state.zoom / 1.25); applyTransform(); };
+    $("btnZoomFit").onclick = () => fitImage();
+    $("btnEnhance").onclick = () => { state.enhance = state.enhance ? 0 : 1; loadViewerImage(); };
+    $("btnRotate").onclick = () => { state.rotate = (state.rotate + 90) % 360; loadViewerImage(); };
+    $("btnPrev").onclick = () => { if (state.pageDetail?.prev_page_id) loadPage(state.pageDetail.prev_page_id); };
+    $("btnNext").onclick = () => { if (state.pageDetail?.next_page_id) loadPage(state.pageDetail.next_page_id); };
+    $("btnCrossPartner").onclick = () => {
+      if (!state.selectedHit) return;
+      const target = state.selectedPageId === state.selectedHit.page_id
+        ? state.selectedHit.second_page_id
+        : state.selectedHit.page_id;
+      loadPage(target);
+    };
+
+    async function saveReview(verdict) {
+      if (!state.selectedPageId) return;
+      await fetchJson(`/api/pages/${state.selectedPageId}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ verdict, note: $("reviewNote").value }),
+      });
+      await loadPage(state.selectedPageId);
+      await runSearch();
+    }
+    document.querySelectorAll(".review-btns button[data-verdict]").forEach((btn) => {
+      btn.onclick = () => saveReview(btn.dataset.verdict);
+    });
+    $("btnClearReview").onclick = () => saveReview(null);
+    $("btnSaveNote").onclick = () => saveReview(state.pageDetail?.review_verdict || "maybe");
+
+    // Tabs & Search
+    document.querySelectorAll("#filterTabs .tab-btn").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll("#filterTabs .tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.tab = btn.dataset.tab;
+        runSearch();
+      };
+    });
+    $("btnSearch").onclick = runSearch;
+    $("selectSensitivity").onchange = runSearch;
+    ["inputPersonA", "inputPersonB"].forEach((id) => {
+      $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+    });
+
+    // Scan / Verify controls
+    $("btnStartScan").onclick = async () => {
+      await fetchJson("/api/scan/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          person_a: $("inputPersonA").value.trim(),
+          person_b: $("inputPersonB").value.trim(),
+        }),
+      });
+      refreshStatus();
+    };
+    $("btnPauseScan").onclick = async () => {
+      await fetchJson("/api/scan/pause", { method: "POST" });
+      refreshStatus();
+    };
+    $("btnVerifyTop").onclick = async () => {
+      await fetchJson("/api/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          top_k: 25,
+          person_a: $("inputPersonA").value.trim(),
+          person_b: $("inputPersonB").value.trim(),
+        }),
+      });
+      refreshStatus();
+    };
+    $("btnVerifyPage").onclick = async () => {
+      if (!state.selectedPageId) return;
+      await fetchJson("/api/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          page_id: state.selectedPageId,
+          person_a: $("inputPersonA").value.trim(),
+          person_b: $("inputPersonB").value.trim(),
+        }),
+      });
+      refreshStatus();
+    };
+    $("btnRefresh").onclick = () => { refreshStatus(); runSearch(); };
+
+    // Keyboard shortcuts when not typing in an input
+    window.addEventListener("keydown", (e) => {
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
+      if (e.key === "ArrowLeft" && state.pageDetail?.prev_page_id) loadPage(state.pageDetail.prev_page_id);
+      if (e.key === "ArrowRight" && state.pageDetail?.next_page_id) loadPage(state.pageDetail.next_page_id);
+      if (e.key === "r" || e.key === "R") { state.rotate = (state.rotate + 90) % 360; loadViewerImage(); }
+      if (e.key === "e" || e.key === "E") { state.enhance = state.enhance ? 0 : 1; loadViewerImage(); }
+      if (e.key === "0") fitImage();
+    });
+
+    // Init & periodic polling
+    refreshStatus();
+    runSearch();
+    setInterval(refreshStatus, 3000);
+  </script>
+</body>
+</html>

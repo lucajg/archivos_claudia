@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "archivos-search"
+version = "0.1.0"
+description = "Local archival marriage and genealogical VLM indexer, fuzzy paleographic matcher, and web inspector."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pillow>=10.0",
+    "opencv-python-headless>=4.9",
+    "numpy>=1.26",
+    "rapidfuzz>=3.9",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    "pypdfium2>=4.30",
+    "transformers>=4.49",
+    "accelerate>=1.2",
+    "qwen-vl-utils>=0.0.8",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+quant = [
+    "bitsandbytes>=0.44",
+]
+
+[project.scripts]
+archivos-search = "archivos_search.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["archivos_search*"]
+
+[tool.setuptools.package-data]
+archivos_search = ["static/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

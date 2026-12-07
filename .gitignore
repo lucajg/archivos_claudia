@@ -1,2 +1,16 @@
 data
 PLAN.md
+.venv/
+*.db
+*.db-shm
+*.db-wal
+*.db*
+reports/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+.DS_Store
+
