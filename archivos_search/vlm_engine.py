@@ -46,10 +46,12 @@ class ParsedExtraction:
     raw_output: str
 
     def build_normalized_text(self, vertical_margin_text: str = "") -> str:
+        # Avoid duplicating margin_text (parse_vlm_extraction also appends ('margen', ...) entries)
+        non_margin_entries = [span for etype, span in self.entries if etype != "margen"]
         chunks = [
             self.margin_text,
             vertical_margin_text,
-            "\n".join(span for _, span in self.entries),
+            "\n".join(non_margin_entries),
             self.transcription or self.raw_output,
         ]
         combined = "\n".join(c.strip() for c in chunks if c and c.strip())
@@ -259,6 +261,12 @@ class HFQwenVLBackend(BaseVLMEngine):
                 min_pixels=self.profile.min_pixels,
                 max_pixels=self.profile.max_pixels,
             )
+        if hasattr(self._processor, "image_processor"):
+            ip = self._processor.image_processor
+            ip_size = getattr(ip, "size", None)
+            if ip_size is not None and "longest_edge" in ip_size:
+                ip_size["shortest_edge"] = self.profile.min_pixels
+                ip_size["longest_edge"] = self.profile.max_pixels
         if hasattr(self._processor, "tokenizer"):
             self._processor.tokenizer.padding_side = "left"
 
@@ -330,12 +338,12 @@ class HFQwenVLBackend(BaseVLMEngine):
         device = next(self._model.parameters()).device
         inputs = {k: v.to(device) if hasattr(v, "to") else v for k, v in inputs.items()}
 
+        rep_penalty = 1.08 if self.profile.load_in_4bit else 1.05
         with torch.inference_mode():
             generated_ids = self._model.generate(
                 **inputs,
                 do_sample=False,
-                repetition_penalty=1.12,
-                no_repeat_ngram_size=8,
+                repetition_penalty=rep_penalty,
                 max_new_tokens=max_new_tokens,
             )
 
@@ -485,7 +493,10 @@ class MockVLMBackend(BaseVLMEngine):
         for idx, (img, prompt, info) in enumerate(zip(images, prompts, meta_list)):
             self.call_count += 1
             rel_path = str(info.get("rel_path", "")) if info else ""
-            is_vertical = "rotado 90 grados" in prompt
+            is_vertical = (
+                bool(info and info.get("region") == "vertical_margin")
+                or "nota marginal" in prompt.lower()
+            )
             is_verify = "inspección paleográfica" in prompt.lower()
 
             if is_verify:

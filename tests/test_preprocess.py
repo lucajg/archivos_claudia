@@ -103,3 +103,25 @@ def test_real_rgb_jpg_preprocessing():
     assert prep.has_vertical_margin == 0
     assert prep.image.size[0] % 28 == 0 and prep.image.size[1] % 28 == 0
     assert prep.image.size[0] * prep.image.size[1] <= 1960 * 2688
+
+
+@pytest.mark.skipif(not DATA_DIR.exists(), reason="Real ./data archive not present")
+def test_vertical_margin_low_false_positive_rate_on_real_tifs():
+    from archivos_search.discovery import discover_archive
+    from archivos_search.preprocess import detect_vertical_left_margin, load_frame_rgb
+
+    # Known true positive (1959 vertical divorce note) and known normal pages (must be 0)
+    assert detect_vertical_left_margin(np.array(load_frame_rgb(_find_real_file("*_00009.tif")))) == 1
+    for neg_pat in ("*_00020.tif", "*_00102.tif", "*_00322.tif", "oficialia_civil_0041.jpg"):
+        assert detect_vertical_left_margin(np.array(load_frame_rgb(_find_real_file(neg_pat)))) == 0, neg_pat
+
+    # Fewer than 20% of the first 25 TIFFs in book 1702019 should be flagged
+    first_25_tifs = [p for p in discover_archive(DATA_DIR) if p.book_id == "1702019"][:25]
+    flagged = 0
+    for p in first_25_tifs:
+        try:
+            rgb = np.array(load_frame_rgb(DATA_DIR / p.rel_path))
+        except Exception:
+            continue
+        flagged += detect_vertical_left_margin(rgb)
+    assert flagged / len(first_25_tifs) < 0.20, f"Too many vertical-margin flags: {flagged}/25"

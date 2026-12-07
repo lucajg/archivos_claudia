@@ -12,10 +12,49 @@ from archivos_search.config import DEFAULT_PERSON_A, DEFAULT_PERSON_B, get_profi
 from archivos_search.db import ArchiveDB
 from archivos_search.server import create_app
 from archivos_search.verifier import verify_top_candidates
-from archivos_search.vlm_engine import MockVLMBackend
+from archivos_search.vlm_engine import (
+    VERTICAL_MARGIN_BLIND_PROMPT,
+    MockVLMBackend,
+    parse_vlm_extraction,
+)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = REPO_ROOT / "data"
+
+
+def test_parse_extraction_no_margin_duplication_and_mock_vertical_detection():
+    from PIL import Image
+
+    raw = (
+        "TIPO: acta\n"
+        "FOLIO: ** 9\n"
+        "FECHAS: 1941\n"
+        "MARGEN: Sumilla Unica XYZ\n"
+        "REGISTROS:\n"
+        "- Registro Uno\n"
+        "TRANSCRIPCION:\n"
+        "Cuerpo del acta."
+    )
+    parsed = parse_vlm_extraction(raw)
+    assert parsed.folio_str == "9"
+    norm = parsed.build_normalized_text()
+    assert norm.count("sumilla unica xyz") == 1
+
+    # MockVLMBackend detects vertical margin via region meta OR prompt wording
+    mock = MockVLMBackend()
+    img = Image.new("RGB", (64, 64), (255, 255, 255))
+    out_meta = mock.infer_one(
+        img,
+        "dummy prompt",
+        meta={"rel_path": "1702019/x_00009.tif", "region": "vertical_margin"},
+    )
+    assert "1959" in out_meta
+    out_prompt = mock.infer_one(
+        img,
+        VERTICAL_MARGIN_BLIND_PROMPT,
+        meta={"rel_path": "1702019/x_00009.tif"},
+    )
+    assert "1959" in out_prompt
 
 
 @pytest.mark.skipif(not DATA_DIR.exists(), reason="Real ./data archive not present")

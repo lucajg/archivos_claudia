@@ -176,6 +176,103 @@ def test_negative_precision_guard_common_names():
     assert hits == [] or max(h.joint_score for h in hits) < 0.40
 
 
+def test_dias_santo_domingo_and_stopword_safeguard():
+    # Regression: "dias" must not be zeroed out by NON_NAME_STOPWORDS
+    pages = [
+        _page(30, "Contrayentes: Mario Delgado y Alba Dias."),
+    ]
+    hits = search_pages(pages, DEFAULT_PERSON_A, DEFAULT_PERSON_B)
+    assert len(hits) == 1
+    assert hits[0].tier == 1
+    assert hits[0].joint_score >= 0.80
+
+    # Regression: "santo" / "domingo" as real names & >= 0.78 safeguard for stopwords in custom queries
+    custom_pages = [
+        _page(31, "Contrayentes: Santo Domingo Cabrera casado con Elena Oficialia."),
+    ]
+    custom_hits = search_pages(custom_pages, "Santo Domingo Cabrera", "Elena Oficialia")
+    assert len(custom_hits) == 1
+    assert custom_hits[0].tier == 1
+    assert custom_hits[0].joint_score >= 0.85
+
+
+def test_cross_page_split_with_long_entries_and_margin_on_page2():
+    # Regression: p2 has >1200 chars of margin_text + entries for other acts before its TRANSCRIPCION
+    from archivos_search.vlm_engine import parse_vlm_extraction
+
+    raw1 = (
+        "TIPO: acta\n"
+        "FOLIO: 41\n"
+        "FECHAS: 1926\n"
+        "MARGEN: Nº 28 otro acto anterior\n"
+        "REGISTROS:\n"
+        "- Otro acto anterior de Pedro Garcia con Luisa Torres\n"
+        "TRANSCRIPCION:\n"
+        + ("Texto de un acta previa sin relacion alguna. " * 25)
+        + "\nActa No 29. Comparecio el contrayente Don Mario Plaza Ponte Delgado, soltero, para contraer matrimonio con "
+    )
+    other_acts = "\n".join(
+        f"- Acta No {30 + i}: Carlos Mendoza Rodriguez casado con Carmen Elena Martinez Jimenez, testigos varios."
+        for i in range(16)
+    )
+    long_margin = "; ".join(f"Sumilla No {30 + i} Carlos Mendoza y Carmen Martinez" for i in range(12))
+    raw2 = (
+        f"TIPO: acta\n"
+        f"FOLIO: 42\n"
+        f"FECHAS: 1926\n"
+        f"MARGEN: {long_margin}\n"
+        f"REGISTROS:\n"
+        f"{other_acts}\n"
+        f"TRANSCRIPCION:\n"
+        f"y la señorita Rosina Alba Ortori Díaz, hija legítima de padres conocidos, quedando ambos legalmente casados.\n"
+        + ("Continuacion de actas posteriores en la misma pagina. " * 15)
+    )
+    parsed1 = parse_vlm_extraction(raw1)
+    parsed2 = parse_vlm_extraction(raw2)
+    norm1 = parsed1.build_normalized_text()
+    norm2 = parsed2.build_normalized_text()
+    # Ensure p2's header+entries really exceed 1200 chars before its transcription text
+    assert norm2.find("rosina alba ortori") > 1200
+
+    p1 = {
+        "id": 100,
+        "book_id": "LIBRO_E335",
+        "seq_index": 40,
+        "frame_idx": 0,
+        "page_num": 41,
+        "rel_path": "LIBRO_E335/p41.jpg",
+        "folio_str": "41",
+        "page_type": "acta",
+        "margin_text": parsed1.margin_text,
+        "vertical_margin_text": "",
+        "normalized_text": norm1,
+        "raw_vlm_output": raw1,
+        "entries": [{"id": i, "entry_type": et, "raw_span": sp} for i, (et, sp) in enumerate(parsed1.entries)],
+    }
+    p2 = {
+        "id": 101,
+        "book_id": "LIBRO_E335",
+        "seq_index": 41,
+        "frame_idx": 0,
+        "page_num": 42,
+        "rel_path": "LIBRO_E335/p42.jpg",
+        "folio_str": "42",
+        "page_type": "acta",
+        "margin_text": parsed2.margin_text,
+        "vertical_margin_text": "",
+        "normalized_text": norm2,
+        "raw_vlm_output": raw2,
+        "entries": [{"id": i, "entry_type": et, "raw_span": sp} for i, (et, sp) in enumerate(parsed2.entries)],
+    }
+
+    hits = search_pages([p1, p2], DEFAULT_PERSON_A, DEFAULT_PERSON_B, include_cross_page=True)
+    xp_hits = [h for h in hits if h.is_cross_page]
+    assert len(xp_hits) == 1
+    assert xp_hits[0].tier == 1
+    assert xp_hits[0].page_id == 100 and xp_hits[0].second_page_id == 101
+    assert xp_hits[0].joint_score >= 0.85
+
+
 def test_performance_881_pages_under_50ms():
     filler = "En la ciudad de Santo Domingo comparecieron Juan Perez Garcia y Carmen Rodriguez Lopez para contraer matrimonio civil."
     pages = [_page(i + 1, filler, seq_index=i) for i in range(881)]

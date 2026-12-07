@@ -73,6 +73,8 @@ COMMON_SPANISH_TOKENS = frozenset(
         "ortiz",
         "romero",
         "santos",
+        "santo",
+        "domingo",
         "santana",
         "medina",
         "rosario",
@@ -155,10 +157,7 @@ NON_NAME_STOPWORDS = frozenset(
         "mes",
         "meses",
         "dia",
-        "dias",
         "edad",
-        "mayor",
-        "menor",
         "ante",
         "bajo",
         "entre",
@@ -186,8 +185,6 @@ NON_NAME_STOPWORDS = frozenset(
         "oficialia",
         "republica",
         "dominicana",
-        "santo",
-        "domingo",
         "legitimo",
         "legitima",
         "legitimos",
@@ -609,18 +606,17 @@ def _build_token_sims(
     token_sims: list[list[float]] = []
     candidate_positions: list[int] = []
     for idx, tok in enumerate(tokens):
-        if (
-            idx in forbidden
-            or tok in GLUE_WORDS
-            or tok in PERSON_BOUNDARY_WORDS
-            or tok in NON_NAME_STOPWORDS
-            or len(tok) < 2
-        ):
+        if idx in forbidden or tok in GLUE_WORDS or tok in PERSON_BOUNDARY_WORDS or len(tok) < 2:
             token_sims.append([0.0] * n_q)
             continue
         row = [token_similarity(tok, qt) for qt in query_tokens]
+        best_sim = max(row) if row else 0.0
+        # Safeguard: never zero out a NON_NAME_STOPWORDS token if it closely matches a query token (>= 0.78)
+        if tok in NON_NAME_STOPWORDS and best_sim < 0.78:
+            token_sims.append([0.0] * n_q)
+            continue
         token_sims.append(row)
-        if max(row) >= 0.62:
+        if best_sim >= 0.62:
             candidate_positions.append(idx)
     return token_sims, candidate_positions
 
@@ -1010,6 +1006,24 @@ def _sliding_windows(text: str, size: int = 600, stride: int = 200) -> list[str]
     return windows
 
 
+TRANSCRIPCION_HEADER_RE = re.compile(
+    r"(?:^|\n)\s*\*{0,2}TRANSCRIPCI[ÓO]N\*{0,2}\s*:\s*\*{0,2}\s*",
+    re.IGNORECASE,
+)
+
+
+def _extract_transcription_body(page: dict[str, Any], fallback_text: str) -> str:
+    """Return normalized body text after TRANSCRIPCION: in raw_vlm_output, falling back to fallback_text."""
+    raw = page.get("raw_vlm_output")
+    if raw:
+        m = TRANSCRIPCION_HEADER_RE.search(str(raw))
+        if m:
+            body = str(raw)[m.end() :].strip()
+            if body:
+                return dehyphenate_and_normalize(body)
+    return fallback_text
+
+
 def _page_searchable_text(page: dict[str, Any]) -> str:
     parts: list[str] = []
     # normalized_text is already normalized at scan time; fall back to raw fields if absent
@@ -1077,15 +1091,11 @@ def search_pages(
         }
         matched: set[str] = set()
         for tok in vocab_source:
-            if (
-                tok in GLUE_WORDS
-                or tok in PERSON_BOUNDARY_WORDS
-                or tok in NON_NAME_STOPWORDS
-                or len(tok) < 2
-            ):
+            if tok in GLUE_WORDS or tok in PERSON_BOUNDARY_WORDS or len(tok) < 2:
                 continue
+            min_thresh = 0.78 if tok in NON_NAME_STOPWORDS else 0.62
             for qt in all_q_tokens:
-                if token_similarity(tok, qt) >= 0.62:
+                if token_similarity(tok, qt) >= min_thresh:
                     matched.add(tok)
                     break
         return matched
@@ -1172,7 +1182,14 @@ def search_pages(
             t2 = page_texts[p2["id"]]
             if not t1 or not t2:
                 continue
-            boundary = f"{t1[-800:]}\n{t2[:800]}"
+            body1 = _extract_transcription_body(p1, t1)
+            body2 = _extract_transcription_body(p2, t2)
+            margin2 = dehyphenate_and_normalize(str(p2.get("margin_text") or ""))[:250]
+            boundary_parts = [body1[-800:]]
+            if margin2:
+                boundary_parts.append(margin2)
+            boundary_parts.append(body2[:800])
+            boundary = "\n".join(part for part in boundary_parts if part)
             res = evaluate_couple_window(
                 boundary,
                 qa_tokens,

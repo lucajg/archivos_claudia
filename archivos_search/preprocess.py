@@ -120,19 +120,50 @@ def apply_gentle_clahe(rgb: np.ndarray) -> np.ndarray:
 
 
 def detect_vertical_left_margin(rgb: np.ndarray) -> int:
-    """Detect 90°-rotated vertical handwritten annotations in the left margin via Sobel + ink density."""
+    """Detect 90°-rotated vertical handwritten annotations in the left-margin writing band.
+
+    Skips outer black scanner borders and stacked book-page gutters (e.g. .tif scans) by
+    locating the left paper edge and checking for an outer gutter before measuring Sobel
+    vertical-vs-horizontal gradient energy and ink density inside the margin writing band.
+    """
     h, w = rgb.shape[:2]
     if h < 200 or w < 200:
         return 0
 
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
-    x0, x1 = int(0.02 * w), int(0.18 * w)
-    y0, y1 = int(0.28 * h), int(0.92 * h)
+    y0, y1 = int(0.32 * h), int(0.92 * h)
+
+    # 1. Locate left paper edge (past black scanner matte border)
+    col_med = np.median(gray[int(0.20 * h) : int(0.85 * h), : int(0.25 * w)], axis=0)
+    bright_cols = np.where(col_med > 90)[0]
+    paper_start = int(bright_cols[0]) if len(bright_cols) > 0 else 0
+
+    # 2. Check whether the outer strip [0.02W .. 0.18W] contains a stacked book-page gutter (|||||)
+    outer_x0 = max(paper_start, int(0.02 * w))
+    outer_x1 = int(0.18 * w)
+    has_outer_gutter = False
+    if outer_x1 - outer_x0 >= 16:
+        outer_roi = gray[y0:y1, outer_x0:outer_x1]
+        outer_dark_frac = float(np.mean(col_med[outer_x0:outer_x1] < 150))
+        ogx = np.abs(cv2.Sobel(outer_roi, cv2.CV_32F, 1, 0, ksize=3))
+        ogy = np.abs(cv2.Sobel(outer_roi, cv2.CV_32F, 0, 1, ksize=3))
+        outer_ratio = float(np.mean(ogx) / (np.mean(ogy) + 1e-6))
+        if outer_dark_frac > 0.15 or outer_ratio > 1.12:
+            has_outer_gutter = True
+
+    # 3. Select the actual left-margin writing band (past gutter on book scans, just inside paper edge otherwise)
+    if has_outer_gutter:
+        x0 = max(paper_start + int(0.03 * w), int(0.19 * w))
+        x1 = min(int(0.35 * w), x0 + int(0.14 * w))
+    else:
+        x0 = paper_start + int(0.03 * w)
+        x1 = min(int(0.28 * w), x0 + int(0.16 * w))
+
     roi = gray[y0:y1, x0:x1]
     if roi.size == 0:
         return 0
 
-    paper_mask = roi > 45
+    paper_mask = roi > 60
     if int(np.sum(paper_mask)) < roi.size * 0.25:
         return 0
 
@@ -146,11 +177,23 @@ def detect_vertical_left_margin(rgb: np.ndarray) -> int:
     mean_gy = float(np.mean(gy[paper_mask]))
     grad_ratio = mean_gx / (mean_gy + 1e-6)
 
+    # Also measure gradient direction specifically on dilated ink strokes (filters faint ruled paper lines)
+    ink_dil = cv2.dilate(ink_mask.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    ink_grad_ratio = (
+        float(np.mean(gx[ink_dil]) / (np.mean(gy[ink_dil]) + 1e-6)) if np.any(ink_dil) else 0.0
+    )
+
     # Vertical notes span a substantial vertical fraction of the left margin
     y_bins = np.array_split(ink_mask, 16, axis=0)
     active_bins = sum(1 for b in y_bins if float(np.mean(b)) > 0.03)
 
-    if ink_density >= 0.085 and grad_ratio >= 1.12 and mean_gx >= 6.0 and active_bins >= 10:
+    if (
+        ink_density >= 0.085
+        and grad_ratio >= 1.12
+        and ink_grad_ratio >= 1.15
+        and mean_gx >= 6.0
+        and active_bins >= 10
+    ):
         return 1
     return 0
 

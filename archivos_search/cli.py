@@ -185,7 +185,9 @@ def run_scan_pipeline(
             if prep.has_vertical_margin == 1 and prep.raw_trimmed_rgb is not None:
                 try:
                     v_crop = crop_vertical_left_margin(prep.raw_trimmed_rgb, enhance=True)
-                    v_crop = resize_to_pixel_budget(v_crop, max_pixels=profile.max_pixels)
+                    v_crop = resize_to_pixel_budget(
+                        v_crop, max_pixels=min(profile.max_pixels, 1008 * 1344)
+                    )
                     v_out = engine.infer_one(
                         v_crop,
                         VERTICAL_MARGIN_BLIND_PROMPT,

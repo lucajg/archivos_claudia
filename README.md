@@ -52,9 +52,10 @@ If you prefer running a local `vLLM` server on the RTX 5090:
 
 ```bash
 # Terminal 1: Fast 7B (~2 min full archive) or near-human 32B-AWQ (~6 min)
-vllm serve Qwen/Qwen2.5-VL-7B-Instruct --port 8001 --dtype bfloat16
+# Note: 1960x2688 high-res pages use ~6.7k prompt tokens + 1.5k output tokens (> 8192), so set --max-model-len 16384
+vllm serve Qwen/Qwen2.5-VL-7B-Instruct --port 8001 --dtype bfloat16 --max-model-len 16384
 # or:
-vllm serve Qwen/Qwen2.5-VL-32B-Instruct-AWQ --port 8001
+vllm serve Qwen/Qwen2.5-VL-32B-Instruct-AWQ --port 8001 --max-model-len 16384
 
 # Terminal 2:
 archivos-search scan --backend openai --api-base http://127.0.0.1:8001/v1 --model Qwen/Qwen2.5-VL-7B-Instruct --concurrency 8

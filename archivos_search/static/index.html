@@ -270,6 +270,12 @@
       dragStartY: 0,
       imgNaturalW: 0,
       imgNaturalH: 0,
+      wasRunning: false,
+      wasVerifying: false,
+      statusInitialized: false,
+      lastProcessedThisRun: 0,
+      lastDoneCount: 0,
+      lastVerifiedCount: 0,
     };
 
     const $ = (id) => document.getElementById(id);
@@ -328,6 +334,30 @@
           const banner = $("alertBanner");
           banner.style.display = "block";
           banner.textContent = `Alerta en vivo [Tier ${latest.tier}]: ${latest.book_id} ${latest.rel_path} — score ${latest.joint_score} (A: "${latest.matched_span_a}", B: "${latest.matched_span_b}")`;
+        }
+
+        const finishedRun = state.wasRunning && !w.running;
+        const finishedVerify = state.wasVerifying && !w.verifying;
+        const progressAdvanced =
+          (w.processed_this_run || 0) > state.lastProcessedThisRun ||
+          (c.done || 0) > state.lastDoneCount ||
+          (data.summary.verified_count || 0) > state.lastVerifiedCount;
+
+        const shouldRefresh =
+          state.statusInitialized && (finishedRun || finishedVerify || progressAdvanced);
+
+        state.statusInitialized = true;
+        state.wasRunning = Boolean(w.running);
+        state.wasVerifying = Boolean(w.verifying);
+        state.lastProcessedThisRun = w.processed_this_run || 0;
+        state.lastDoneCount = c.done || 0;
+        state.lastVerifiedCount = data.summary.verified_count || 0;
+
+        if (shouldRefresh) {
+          await runSearch();
+          if (state.selectedPageId) {
+            await loadPage(state.selectedPageId);
+          }
         }
       } catch (err) {
         console.error("Status error:", err);
